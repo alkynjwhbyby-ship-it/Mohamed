@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" data-theme="dark">
 <head>
-  <meta name="monetag" content="936cf58746fd6ec480fc6b9e87ddf552">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>أسرار | الخزنة السحابية الآمنة</title>
@@ -600,6 +599,13 @@
           </button>
         </div>
       </section>
+      <!-- مساحة إعلانية هادئة أسفل المحتوى: إطار معزول (sandbox) فلا تصل سكربتات الإعلان لبيانات الخزنة -->
+      <div id="ad-slot" class="hidden theme-surface rounded-2xl p-2 space-y-1">
+        <div class="text-[10px] theme-text-muted text-center">إعلان</div>
+        <iframe id="ad-frame" title="إعلان" scrolling="no"
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          class="w-full rounded-xl border-0" style="height:0"></iframe>
+      </div>
     </main>
 
     <!-- شريط التنقل السفلي -->
@@ -1430,6 +1436,50 @@
     });
 
     // =========================================================================
+    // الإعلانات: تُحمَّل داخل iframe معزول (بدون allow-same-origin) حتى لا تقرأ
+    // سكربتات الإعلان ملفاتك أو النمط أو الكلمة المفضلة. اجعلها false لإيقافها.
+    // =========================================================================
+    const ADS_ENABLED = true;
+    const AD_ID = "slot1";
+    let adLoaded = false;
+    let adHasContent = false;
+
+    function adSrcdoc() {
+      return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+        '<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style></head><body>' +
+        '<script async fetchpriority="high" data-cfasync="false" src="https://bancadeltempoidea.org/21/63160b20055470815c5b25843e1b57cb"><\/script>' +
+        '<div id="container-63160b20055470815c5b25843e1b57cb"></div>' +
+        '<script data-cfasync="false" src="https://bancadeltempoidea.org/14/900d944e3bdfd42ad2b69ee81811af07"><\/script>' +
+        '<script>(function(){function r(){var h=Math.ceil(document.body.scrollHeight||0);parent.postMessage({asrarAd:"' + AD_ID + '",h:h},"*");}' +
+        'try{new ResizeObserver(r).observe(document.body);}catch(e){}window.addEventListener("load",r);setInterval(r,2000);})();<\/script>' +
+        '</body></html>';
+    }
+
+    function updateAdVisibility() {
+      const slot = document.getElementById("ad-slot");
+      if (!slot) return;
+      const okTab = ["media", "docs", "code", "notes"].includes(currentTab);
+      slot.classList.toggle("hidden", !(ADS_ENABLED && adHasContent && okTab));
+    }
+
+    function loadAdsOnce() {
+      if (!ADS_ENABLED || adLoaded || !navigator.onLine) return;
+      adLoaded = true;
+      document.getElementById("ad-frame").srcdoc = adSrcdoc();
+    }
+
+    // الإطار يخبر الصفحة بارتفاع الإعلان؛ لو لم يظهر إعلان تبقى المساحة مخفية تماماً
+    window.addEventListener("message", (e) => {
+      const f = document.getElementById("ad-frame");
+      const d = e.data;
+      if (!f || e.source !== f.contentWindow || !d || d.asrarAd !== AD_ID) return;
+      const h = Math.min(Math.max(Number(d.h) || 0, 0), 320);
+      f.style.height = h + "px";
+      adHasContent = h > 30;
+      updateAdVisibility();
+    });
+
+    // =========================================================================
     // 8. تحميل البيانات ومزامنتها بين IndexedDB و Firebase
     // =========================================================================
     async function enterMainApp() {
@@ -1448,6 +1498,9 @@
       allItems = await idbGetAllByVault("items", vaultConfig.vaultId);
       allNotes = await idbGetAllByVault("notes", vaultConfig.vaultId);
       sortAndRender();
+
+      // الإعلان يُحمَّل بعد الدخول بثوانٍ حتى لا يبطّئ فتح الخزنة
+      setTimeout(loadAdsOnce, 2500);
 
       // 2. المزامنة مع Firebase إذا كان متاحاً
       if (fb.ready) {
@@ -1924,6 +1977,7 @@
     // =========================================================================
     function switchTab(tab) {
       currentTab = tab;
+      updateAdVisibility();
       ["media", "docs", "code", "notes", "trash", "settings"].forEach(s => {
         document.getElementById(`sec-${s}`).classList.toggle("hidden", s !== tab);
       });
